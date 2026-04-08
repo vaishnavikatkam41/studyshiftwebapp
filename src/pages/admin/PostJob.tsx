@@ -10,6 +10,7 @@ export default function PostJob() {
   const [salary, setSalary] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [successMsg, setSuccessMsg] = useState('')
+  const [submitError, setSubmitError] = useState('')
 
   const validate = () => {
     const newErrors: Record<string, string> = {}
@@ -21,22 +22,27 @@ export default function PostJob() {
     return Object.keys(newErrors).length === 0
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!validate()) return
-    addJob({
-      title: title.trim(),
-      department: department.trim(),
-      hoursPerWeek: Number(hoursPerWeek),
-      salary: Number(salary),
-      postedBy: currentUser || 'admin',
-    })
-    setTitle('')
-    setDepartment('')
-    setHoursPerWeek('')
-    setSalary('')
-    setSuccessMsg('Job posted successfully!')
-    setTimeout(() => setSuccessMsg(''), 3000)
+    setSubmitError('')
+    try {
+      await addJob({
+        title: title.trim(),
+        department: department.trim(),
+        hoursPerWeek: Number(hoursPerWeek),
+        salary: Number(salary),
+        postedBy: currentUser || 'admin',
+      })
+      setTitle('')
+      setDepartment('')
+      setHoursPerWeek('')
+      setSalary('')
+      setSuccessMsg('Job posted successfully!')
+      setTimeout(() => setSuccessMsg(''), 3000)
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Unable to post job')
+    }
   }
 
   return (
@@ -54,6 +60,8 @@ export default function PostJob() {
           {successMsg}
         </div>
       )}
+
+      {submitError && <div className="mb-4 rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{submitError}</div>}
 
       <div className="max-w-xl rounded-xl border border-border bg-card p-6 shadow-sm">
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">

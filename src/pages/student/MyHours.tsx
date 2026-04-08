@@ -16,6 +16,7 @@ export default function MyHours() {
   const [manualHours, setManualHours] = useState('')
   const [manualError, setManualError] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
+  const [submitError, setSubmitError] = useState('')
 
   useEffect(() => {
     if (isRunning) {
@@ -40,23 +41,29 @@ export default function MyHours() {
   const handleStart = () => setIsRunning(true)
   const handleStop = () => setIsRunning(false)
 
-  const handleSaveTimer = () => {
+  const handleSaveTimer = async () => {
     if (elapsed < 60) return
-    const hours = parseFloat((elapsed / 3600).toFixed(2))
-    addWorkHours({
-      date: new Date().toISOString().split('T')[0],
-      hours,
-      method: 'timer',
-    })
-    setElapsed(0)
-    setIsRunning(false)
-    setSuccessMsg('Timer hours saved successfully!')
-    setTimeout(() => setSuccessMsg(''), 3000)
+    setSubmitError('')
+    try {
+      const hours = parseFloat((elapsed / 3600).toFixed(2))
+      await addWorkHours({
+        date: new Date().toISOString().split('T')[0],
+        hours,
+        method: 'timer',
+      })
+      setElapsed(0)
+      setIsRunning(false)
+      setSuccessMsg('Timer hours saved successfully!')
+      setTimeout(() => setSuccessMsg(''), 3000)
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Unable to save timer hours')
+    }
   }
 
-  const handleManualSubmit = (e: React.FormEvent) => {
+  const handleManualSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setManualError('')
+    setSubmitError('')
     if (!manualDate) {
       setManualError('Date is required')
       return
@@ -66,15 +73,19 @@ export default function MyHours() {
       setManualError('Enter valid hours (greater than 0)')
       return
     }
-    addWorkHours({
-      date: manualDate,
-      hours,
-      method: 'manual',
-    })
-    setManualDate('')
-    setManualHours('')
-    setSuccessMsg('Manual hours submitted successfully!')
-    setTimeout(() => setSuccessMsg(''), 3000)
+    try {
+      await addWorkHours({
+        date: manualDate,
+        hours,
+        method: 'manual',
+      })
+      setManualDate('')
+      setManualHours('')
+      setSuccessMsg('Manual hours submitted successfully!')
+      setTimeout(() => setSuccessMsg(''), 3000)
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Unable to submit hours')
+    }
   }
 
   return (
@@ -92,6 +103,8 @@ export default function MyHours() {
           {successMsg}
         </div>
       )}
+
+      {submitError && <div className="mb-4 rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{submitError}</div>}
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Timer */}

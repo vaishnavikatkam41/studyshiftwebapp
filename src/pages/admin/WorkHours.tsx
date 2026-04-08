@@ -1,8 +1,19 @@
+import { useState } from 'react'
 import { Clock, Check, X } from 'lucide-react'
 import { useAppContext } from '../../context/AppContext'
 
 export default function WorkHours() {
   const { workHours, updateWorkHourStatus } = useAppContext()
+  const [submitError, setSubmitError] = useState('')
+
+  const handleStatusUpdate = async (id: string, status: 'Approved' | 'Rejected') => {
+    setSubmitError('')
+    try {
+      await updateWorkHourStatus(id, status)
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Unable to update work hours')
+    }
+  }
 
   return (
     <div>
@@ -12,6 +23,8 @@ export default function WorkHours() {
           Review and approve student submitted work hours.
         </p>
       </div>
+
+      {submitError && <div className="mb-4 rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{submitError}</div>}
 
       {workHours.length === 0 ? (
         <div className="rounded-xl border border-border bg-card p-12 text-center">
@@ -59,14 +72,14 @@ export default function WorkHours() {
                     {h.status === 'Pending' ? (
                       <div className="flex items-center gap-2">
                         <button
-                          onClick={() => updateWorkHourStatus(h.id, 'Approved')}
+                          onClick={() => handleStatusUpdate(h.id, 'Approved')}
                           className="flex items-center gap-1 rounded-md bg-success/10 px-3 py-1.5 text-xs font-semibold text-success transition-colors hover:bg-success/20"
                         >
                           <Check size={14} />
                           Approve
                         </button>
                         <button
-                          onClick={() => updateWorkHourStatus(h.id, 'Rejected')}
+                          onClick={() => handleStatusUpdate(h.id, 'Rejected')}
                           className="flex items-center gap-1 rounded-md bg-destructive/10 px-3 py-1.5 text-xs font-semibold text-destructive transition-colors hover:bg-destructive/20"
                         >
                           <X size={14} />

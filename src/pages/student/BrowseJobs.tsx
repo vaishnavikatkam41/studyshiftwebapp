@@ -5,14 +5,20 @@ import { useState } from 'react'
 export default function BrowseJobs() {
   const { jobs, applications, applyForJob, currentUser } = useAppContext()
   const [appliedMsg, setAppliedMsg] = useState<string | null>(null)
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
   const hasApplied = (jobId: string) =>
     applications.some(a => a.jobId === jobId && a.studentUsername === currentUser)
 
-  const handleApply = (jobId: string, jobTitle: string) => {
-    applyForJob(jobId, jobTitle)
-    setAppliedMsg(jobTitle)
-    setTimeout(() => setAppliedMsg(null), 3000)
+  const handleApply = async (jobId: string, jobTitle: string) => {
+    setSubmitError(null)
+    try {
+      await applyForJob(jobId)
+      setAppliedMsg(jobTitle)
+      setTimeout(() => setAppliedMsg(null), 3000)
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Unable to submit application')
+    }
   }
 
   return (
@@ -30,6 +36,8 @@ export default function BrowseJobs() {
           Successfully applied for &quot;{appliedMsg}&quot;!
         </div>
       )}
+
+      {submitError && <div className="mb-4 rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{submitError}</div>}
 
       {jobs.length === 0 ? (
         <div className="rounded-xl border border-border bg-card p-12 text-center">

@@ -1,5 +1,5 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
-import { dummyJobs, dummyApplications, dummyWorkHours, dummyFeedback } from '../data/dummyData'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { ApiError, apiRequest } from '../lib/api'
 
 export interface Job {
   id: string
@@ -42,111 +42,176 @@ export interface FeedbackMessage {
 interface AppContextType {
   currentUser: string | null
   currentRole: 'student' | 'admin' | null
-  login: (username: string, role: 'student' | 'admin') => void
+  login: (username: string, password: string, role: 'student' | 'admin') => Promise<void>
   logout: () => void
+  isLoading: boolean
+  error: string | null
 
   jobs: Job[]
-  addJob: (job: Omit<Job, 'id' | 'createdAt'>) => void
+  addJob: (job: Omit<Job, 'id' | 'createdAt'>) => Promise<void>
 
   applications: Application[]
-  applyForJob: (jobId: string, jobTitle: string) => void
-  updateApplicationStatus: (id: string, status: 'Approved' | 'Rejected') => void
+  applyForJob: (jobId: string) => Promise<void>
+  updateApplicationStatus: (id: string, status: 'Approved' | 'Rejected') => Promise<void>
 
   workHours: WorkHour[]
-  addWorkHours: (hours: Omit<WorkHour, 'id' | 'submittedAt' | 'status' | 'studentUsername'>) => void
-  updateWorkHourStatus: (id: string, status: 'Approved' | 'Rejected') => void
+  addWorkHours: (hours: Omit<WorkHour, 'id' | 'submittedAt' | 'status' | 'studentUsername'>) => Promise<void>
+  updateWorkHourStatus: (id: string, status: 'Approved' | 'Rejected') => Promise<void>
 
   feedback: FeedbackMessage[]
-  sendFeedback: (to: string, message: string) => void
+  sendFeedback: (to: string, message: string) => Promise<void>
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined)
 
-let idCounter = 100
-
-function genId() {
-  idCounter++
-  return String(idCounter)
-}
+const STORAGE_KEY = 'studyshift-session'
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [currentUser, setCurrentUser] = useState<string | null>(null)
-  const [currentRole, setCurrentRole] = useState<'student' | 'admin' | null>(null)
-  const [jobs, setJobs] = useState<Job[]>(dummyJobs)
-  const [applications, setApplications] = useState<Application[]>(dummyApplications)
-  const [workHours, setWorkHours] = useState<WorkHour[]>(dummyWorkHours)
-  const [feedback, setFeedbackList] = useState<FeedbackMessage[]>(dummyFeedback)
+  const [currentUser, setCurrentUser] = useState<string | null>(() => {
+    const saved = localStorage.getItem(STORAGE_KEY)
+    if (!saved) return null
+    try {
+      return JSON.parse(saved).currentUser ?? null
+    } catch {
+      return null
+    }
+  })
+  const [currentRole, setCurrentRole] = useState<'student' | 'admin' | null>(() => {
+    const saved = localStorage.getItem(STORAGE_KEY)
+    if (!saved) return null
+    try {
+      return JSON.parse(saved).currentRole ?? null
+    } catch {
+      return null
+    }
+  })
+  const [jobs, setJobs] = useState<Job[]>([])
+  const [applications, setApplications] = useState<Application[]>([])
+  const [workHours, setWorkHours] = useState<WorkHour[]>([])
+  const [feedback, setFeedbackList] = useState<FeedbackMessage[]>([])
+  const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
-  const login = (username: string, role: 'student' | 'admin') => {
-    setCurrentUser(username)
-    setCurrentRole(role)
+  useEffect(() => {
+    if (currentUser && currentRole) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ currentUser, currentRole }))
+    } else {
+      localStorage.removeItem(STORAGE_KEY)
+    }
+  }, [currentRole, currentUser])
+
+  useEffect(() => {
+    const loadData = async () => {
+      setIsLoading(true)
+      setError(null)
+      try {
+        const [jobData, applicationData, workHourData, feedbackData] = await Promise.all([
+          apiRequest<Job[]>('/jobs'),
+          apiRequest<Application[]>(
+            currentRole === 'student' && currentUser
+              ? `/applications?studentUsername=${encodeURIComponent(currentUser)}`
+              : '/applications'
+          ),
+          apiRequest<WorkHour[]>(
+            currentRole === 'student' && currentUser
+              ? `/work-hours?studentUsername=${encodeURIComponent(currentUser)}`
+              : '/work-hours'
+          ),
+          apiRequest<FeedbackMessage[]>(
+            currentUser && currentRole
+              ? `/feedback?username=${encodeURIComponent(currentUser)}&role=${encodeURIComponent(currentRole)}`
+              : '/feedback'
+          ),
+        ])
+
+        setJobs(jobData)
+        setApplications(applicationData)
+        setWorkHours(workHourData)
+        setFeedbackList(feedbackData)
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : 'Unable to load data')
+      } finally {
+        setIsLoading(false)
+      }
+    }
+
+    loadData()
+  }, [currentRole, currentUser])
+
+  const login = async (username: string, password: string, role: 'student' | 'admin') => {
+    setError(null)
+    const response = await apiRequest<{ username: string; role: 'student' | 'admin' }>('/auth/login', {
+      method: 'POST',
+      body: { username, password, role },
+    })
+    setCurrentUser(response.username)
+    setCurrentRole(response.role)
   }
 
   const logout = () => {
     setCurrentUser(null)
     setCurrentRole(null)
+    setApplications([])
+    setWorkHours([])
+    setFeedbackList([])
   }
 
-  const addJob = (job: Omit<Job, 'id' | 'createdAt'>) => {
-    const newJob: Job = {
-      ...job,
-      id: genId(),
-      createdAt: new Date().toISOString(),
-    }
-    setJobs(prev => [...prev, newJob])
+  const addJob = async (job: Omit<Job, 'id' | 'createdAt'>) => {
+    const createdJob = await apiRequest<Job>('/jobs', {
+      method: 'POST',
+      body: job,
+    })
+    setJobs(prev => [createdJob, ...prev])
   }
 
-  const applyForJob = (jobId: string, jobTitle: string) => {
+  const applyForJob = async (jobId: string) => {
     if (!currentUser) return
-    const existing = applications.find(
-      a => a.jobId === jobId && a.studentUsername === currentUser
-    )
-    if (existing) return
-    const newApp: Application = {
-      id: genId(),
-      jobId,
-      jobTitle,
-      studentUsername: currentUser,
-      status: 'Pending',
-      appliedAt: new Date().toISOString(),
-    }
-    setApplications(prev => [...prev, newApp])
+    const newApplication = await apiRequest<Application>('/applications', {
+      method: 'POST',
+      body: { jobId, studentUsername: currentUser },
+    })
+    setApplications(prev => [newApplication, ...prev])
   }
 
-  const updateApplicationStatus = (id: string, status: 'Approved' | 'Rejected') => {
-    setApplications(prev =>
-      prev.map(a => (a.id === id ? { ...a, status } : a))
-    )
+  const updateApplicationStatus = async (id: string, status: 'Approved' | 'Rejected') => {
+    const updatedApplication = await apiRequest<Application>(`/applications/${id}/status`, {
+      method: 'PATCH',
+      body: { status },
+    })
+    setApplications(prev => prev.map(a => (a.id === id ? updatedApplication : a)))
   }
 
-  const addWorkHours = (hours: Omit<WorkHour, 'id' | 'submittedAt' | 'status' | 'studentUsername'>) => {
+  const addWorkHours = async (hours: Omit<WorkHour, 'id' | 'submittedAt' | 'status' | 'studentUsername'>) => {
     if (!currentUser) return
-    const newHour: WorkHour = {
-      ...hours,
-      id: genId(),
-      studentUsername: currentUser,
-      status: 'Pending',
-      submittedAt: new Date().toISOString(),
-    }
-    setWorkHours(prev => [...prev, newHour])
+    const newHour = await apiRequest<WorkHour>('/work-hours', {
+      method: 'POST',
+      body: {
+        ...hours,
+        studentUsername: currentUser,
+      },
+    })
+    setWorkHours(prev => [newHour, ...prev])
   }
 
-  const updateWorkHourStatus = (id: string, status: 'Approved' | 'Rejected') => {
-    setWorkHours(prev =>
-      prev.map(h => (h.id === id ? { ...h, status } : h))
-    )
+  const updateWorkHourStatus = async (id: string, status: 'Approved' | 'Rejected') => {
+    const updatedHour = await apiRequest<WorkHour>(`/work-hours/${id}/status`, {
+      method: 'PATCH',
+      body: { status },
+    })
+    setWorkHours(prev => prev.map(h => (h.id === id ? updatedHour : h)))
   }
 
-  const sendFeedback = (to: string, message: string) => {
+  const sendFeedback = async (to: string, message: string) => {
     if (!currentUser || !currentRole) return
-    const newFeedback: FeedbackMessage = {
-      id: genId(),
-      from: currentUser,
-      fromRole: currentRole,
-      to,
-      message,
-      sentAt: new Date().toISOString(),
-    }
+    const newFeedback = await apiRequest<FeedbackMessage>('/feedback', {
+      method: 'POST',
+      body: {
+        from: currentUser,
+        fromRole: currentRole,
+        to,
+        message,
+      },
+    })
     setFeedbackList(prev => [...prev, newFeedback])
   }
 
@@ -157,6 +222,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         currentRole,
         login,
         logout,
+        isLoading,
+        error,
         jobs,
         addJob,
         applications,

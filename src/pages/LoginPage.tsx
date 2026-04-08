@@ -5,13 +5,14 @@ import Logo from '../components/Logo'
 import { useAppContext } from '../context/AppContext'
 
 export default function LoginPage() {
-  const { login } = useAppContext()
+  const { login, error } = useAppContext()
   const navigate = useNavigate()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [role, setRole] = useState<'student' | 'admin'>('student')
   const [showPassword, setShowPassword] = useState(false)
   const [errors, setErrors] = useState<{ username?: string; password?: string }>({})
+  const [submitError, setSubmitError] = useState('')
 
   const validate = () => {
     const newErrors: { username?: string; password?: string } = {}
@@ -27,11 +28,16 @@ export default function LoginPage() {
     return Object.keys(newErrors).length === 0
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!validate()) return
-    login(username.trim(), role)
-    navigate(role === 'student' ? '/student' : '/admin')
+    setSubmitError('')
+    try {
+      await login(username.trim(), password, role)
+      navigate(role === 'student' ? '/student' : '/admin')
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Unable to sign in')
+    }
   }
 
   return (
@@ -138,10 +144,14 @@ export default function LoginPage() {
             >
               Sign In as {role === 'student' ? 'Student' : 'Admin'}
             </button>
+
+            {(submitError || error) && (
+              <p className="text-center text-sm text-destructive">{submitError || error}</p>
+            )}
           </form>
         </div>
         <p className="mt-4 text-center text-xs text-muted-foreground">
-          This is a frontend-only prototype. Enter any credentials to continue.
+          Student demo: `student1` / `student123` or `student2` / `student123`. Admin demo: `admin` / `admin123`.
         </p>
       </div>
     </div>

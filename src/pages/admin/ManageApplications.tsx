@@ -1,8 +1,19 @@
+import { useState } from 'react'
 import { ClipboardCheck, Check, X } from 'lucide-react'
 import { useAppContext } from '../../context/AppContext'
 
 export default function ManageApplications() {
   const { applications, updateApplicationStatus } = useAppContext()
+  const [submitError, setSubmitError] = useState('')
+
+  const handleStatusUpdate = async (id: string, status: 'Approved' | 'Rejected') => {
+    setSubmitError('')
+    try {
+      await updateApplicationStatus(id, status)
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Unable to update application')
+    }
+  }
 
   return (
     <div>
@@ -12,6 +23,8 @@ export default function ManageApplications() {
           Review and process student job applications.
         </p>
       </div>
+
+      {submitError && <div className="mb-4 rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{submitError}</div>}
 
       {applications.length === 0 ? (
         <div className="rounded-xl border border-border bg-card p-12 text-center">
@@ -55,14 +68,14 @@ export default function ManageApplications() {
                     {app.status === 'Pending' ? (
                       <div className="flex items-center gap-2">
                         <button
-                          onClick={() => updateApplicationStatus(app.id, 'Approved')}
+                          onClick={() => handleStatusUpdate(app.id, 'Approved')}
                           className="flex items-center gap-1 rounded-md bg-success/10 px-3 py-1.5 text-xs font-semibold text-success transition-colors hover:bg-success/20"
                         >
                           <Check size={14} />
                           Approve
                         </button>
                         <button
-                          onClick={() => updateApplicationStatus(app.id, 'Rejected')}
+                          onClick={() => handleStatusUpdate(app.id, 'Rejected')}
                           className="flex items-center gap-1 rounded-md bg-destructive/10 px-3 py-1.5 text-xs font-semibold text-destructive transition-colors hover:bg-destructive/20"
                         >
                           <X size={14} />

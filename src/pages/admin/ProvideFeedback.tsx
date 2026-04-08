@@ -7,6 +7,7 @@ export default function ProvideFeedback() {
   const [recipient, setRecipient] = useState('')
   const [message, setMessage] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
+  const [submitError, setSubmitError] = useState('')
 
   // Get unique student usernames from feedback
   const studentNames = [...new Set(feedback.filter(f => f.fromRole === 'student').map(f => f.from))]
@@ -15,13 +16,18 @@ export default function ProvideFeedback() {
     f => f.from === currentUser || f.to === currentUser || f.fromRole === 'student' || f.to === 'admin'
   )
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!message.trim() || !recipient.trim()) return
-    sendFeedback(recipient.trim(), message.trim())
-    setMessage('')
-    setSuccessMsg(`Feedback sent to ${recipient} successfully!`)
-    setTimeout(() => setSuccessMsg(''), 3000)
+    setSubmitError('')
+    try {
+      await sendFeedback(recipient.trim(), message.trim())
+      setMessage('')
+      setSuccessMsg(`Feedback sent to ${recipient} successfully!`)
+      setTimeout(() => setSuccessMsg(''), 3000)
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Unable to send feedback')
+    }
   }
 
   return (
@@ -39,6 +45,8 @@ export default function ProvideFeedback() {
           {successMsg}
         </div>
       )}
+
+      {submitError && <div className="mb-4 rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{submitError}</div>}
 
       {/* All Feedback History */}
       <div className="mb-6 rounded-xl border border-border bg-card shadow-sm">
